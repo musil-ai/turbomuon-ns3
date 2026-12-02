@@ -11,16 +11,23 @@
 For each hidden 2D or stacked 3D weight matrix $W \in \mathbb{R}^{B \times r \times c}$ with Nesterov-lookahead gradient $U$:
 
 1. **Scale-Invariant Dynamic Pre-Centering:**
-   Normalizes $X_0 = U / \|U\|_\infty$ (clamped safely at $10^{-30}$ to prevent FP32 subnormal flush-to-zero), then scales to unit per-row Frobenius norm $X \leftarrow X_0 / (\|X_0\|_F / \sqrt{m})$ after transposing if $r > c$ so $m = \min(r, c) \le n = \max(r, c)$. This guarantees zero `NaN`/`Inf` down to $10^{-18}$ gradient scales and up to $10^6$ outliers.
+   Normalizes $X_0 = U / \lVert U \rVert_\infty$ (clamped safely at $10^{-30}$ to prevent FP32 subnormal flush-to-zero), then scales to unit per-row Frobenius norm $X \leftarrow X_0 / (\lVert X_0 \rVert_F / \sqrt{m})$ after transposing if $r > c$ so $m = \min(r, c) \le n = \max(r, c)$. This guarantees zero `NaN`/`Inf` down to $10^{-18}$ gradient scales and up to $10^6$ outliers.
 
 2. **Fused Fourth-Root Row-AOL Preconditioning:**
    Computes the Gram matrix $M = X X^\top$ in BF16 MXU with FP32 accumulation and fuses row-equilibration $s_i = (\sum_j M_{ij}^2)^{-1/4}$ directly into Step 1:
-   $$X \leftarrow \operatorname{diag}(s) X, \qquad A = \operatorname{diag}(s) M \operatorname{diag}(s)$$
+
+   ```math
+   X \leftarrow \mathrm{diag}(s)\, X, \qquad A = \mathrm{diag}(s)\, M\, \mathrm{diag}(s)
+   ```
 
 3. **Zero-Extra-Matmul Schatten-8 / Gershgorin-2 Spectral Bound:**
    Reuses $A^2$ (already needed for the Step 1 quintic polynomial) to compute a tight upper bound on $\lambda_{\max}(A)$:
-   $$\lambda_{\text{ub}} = \|A\|_F \cdot \min\!\left(\|A_n^2\|_F^{1/2},\; \Big(\max_i \sum_j |(A_n^2)_{ij}|\Big)^{1/2}\right), \qquad A_n = \frac{A}{\|A\|_F}$$
-   Rescaling $X \leftarrow X / \sqrt{\lambda_{\text{ub}}}$, $A \leftarrow A / \lambda_{\text{ub}}$, $A^2 \leftarrow A_n^2 \cdot (\|A\|_F / \lambda_{\text{ub}})^2$ ensures $\sigma_{\max}(X) \le 1$ without extra matmuls.
+
+   ```math
+   \lambda_{\text{ub}} = \lVert A \rVert_F \cdot \min\!\left(\lVert A_n^2 \rVert_F^{1/2},\; \Big(\max_i \sum_j |(A_n^2)_{ij}|\Big)^{1/2}\right), \qquad A_n = \frac{A}{\lVert A \rVert_F}
+   ```
+
+   Rescaling $X \leftarrow X / \sqrt{\lambda_{\text{ub}}}$, $A \leftarrow A / \lambda_{\text{ub}}$, and $A^2 \leftarrow A_n^2 \cdot (\lVert A \rVert_F / \lambda_{\text{ub}})^2$ ensures $\sigma_{\max}(X) \le 1$ without extra matmuls.
 
 4. **Staged Zolotarev-Remez $K=3$ Quintic Polar Newton-Schulz:**
    Evaluates $X_{k+1} = a_k X_k + (b_k A_k + c_k A_k^2) X_k$ for 3 optimal minimax stages (`TURBO_NS3_COEFFS`), converging in **3 iterations** instead of 5 standard Newton-Schulz steps (cost per matrix: $3(4m^2 n + 2m^3)$ FLOPs).
