@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "turbomuon-ns3"
+version = "0.1.0"
+description = "TurboMuon-NS3: Fused Fourth-Root Row-AOL + Schatten-8/Gershgorin-2 + Staged Zolotarev K=3 Polar Newton-Schulz optimizer in pure JAX/XLA"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [
+    { name = "Musil Research" },
+]
+dependencies = [
+    "jax>=0.4.30",
+    "numpy>=1.24",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
